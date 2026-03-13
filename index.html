@@ -1,0 +1,322 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>年間販促カレンダー</title>
+  
+  <!-- 必要なライブラリの読み込み (Tailwind CSS と Vue.js) -->
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script src="https://unpkg.com/vue@3/dist/vue.global.js"></script>
+</head>
+<body class="min-h-screen bg-gray-50 text-gray-800 font-sans p-4 md:p-8">
+  <div id="app">
+    
+    <!-- ヘッダーエリア -->
+    <div class="max-w-7xl mx-auto mb-6 bg-white p-6 rounded-xl shadow-sm border border-gray-200">
+      <div class="flex flex-col md:flex-row md:items-center justify-between gap-4">
+        <div class="flex-1">
+          <div class="flex items-center gap-2 text-gray-500 mb-2">
+            <!-- カレンダーアイコン -->
+            <svg xmlns="http://www.w3.org/2000/svg" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="18" rx="2" ry="2"/><line x1="16" y1="2" x2="16" y2="6"/><line x1="8" y1="2" x2="8" y2="6"/><line x1="3" y1="10" x2="21" y2="10"/></svg>
+            <span class="text-sm font-medium">ECトレンドの解説付き、年間の販促活動に！</span>
+          </div>
+          <div class="flex flex-wrap items-end gap-3">
+            <input type="number" v-model="year" class="text-4xl font-bold bg-gray-100 border-none rounded-lg px-3 py-1 w-32 focus:ring-2 focus:ring-blue-500 outline-none" />
+            <span class="text-3xl font-bold pb-1">年</span>
+            <input type="text" v-model="title" class="text-3xl font-bold bg-transparent border-b-2 border-gray-300 px-2 pb-1 focus:border-blue-500 outline-none flex-1 min-w-[200px]" placeholder="カレンダーのタイトル" />
+          </div>
+        </div>
+        
+        <div class="flex items-center gap-3">
+          <input type="file" accept=".json" ref="fileInput" class="hidden" @change="handleImport" />
+          <button @click="triggerImport" class="flex items-center gap-2 px-4 py-2 bg-white border border-gray-300 hover:bg-gray-50 text-gray-700 rounded-lg text-sm font-medium transition-colors">
+            <!-- アップロードアイコン -->
+            <svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="17 8 12 3 7 8"/><line x1="12" y1="3" x2="12" y2="15"/></svg>
+            読み込み
+          </button>
+          <button @click="handleExport" class="flex items-center gap-2 px-4 py-2 bg-blue-600 hover:bg-blue-700 text-white rounded-lg text-sm font-medium transition-colors shadow-sm">
+            <!-- ダウンロードアイコン -->
+            <svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg>
+            保存 (JSON)
+          </button>
+        </div>
+      </div>
+    </div>
+
+    <!-- カレンダーテーブルエリア -->
+    <div class="max-w-[100%] overflow-x-auto bg-white rounded-xl shadow-sm border border-gray-200">
+      <table class="w-full border-collapse text-sm">
+        <thead class="sticky top-0 z-20 bg-gray-900 text-white shadow-sm">
+          <tr>
+            <th class="sticky left-0 z-30 bg-gray-900 border-b border-r border-gray-700 p-3 w-32 min-w-[128px]">
+              カテゴリ
+            </th>
+            <th v-for="(m, idx) in months" :key="m" class="border-b border-gray-700 p-3 min-w-[140px] font-medium text-center whitespace-nowrap">
+              <div class="text-lg">{{ m }}月 <span class="text-xs text-gray-400 font-normal">{{ monthNames[idx] }}</span></div>
+            </th>
+          </tr>
+        </thead>
+        <tbody>
+          <tr v-for="cat in categories" :key="cat.id" class="group">
+            <th :class="`sticky left-0 z-10 p-3 border-b border-r border-gray-200 align-middle text-center shadow-[2px_0_5px_-2px_rgba(0,0,0,0.1)] ${cat.bg} ${cat.text}`">
+              {{ cat.name }}
+            </th>
+            <td v-for="m in months" :key="`${cat.id}-${m}`" 
+                class="border-b border-gray-200 p-2 align-top min-w-[140px] relative hover:bg-blue-50 cursor-pointer transition-colors"
+                @click="handleCellClick(cat.id, m)">
+              <div class="flex flex-col gap-1.5 min-h-[40px]">
+                
+                <!-- アイテムがない場合の＋アイコン -->
+                <div v-if="!calendarData[cat.id] || !calendarData[cat.id][m] || calendarData[cat.id][m].length === 0" 
+                     class="absolute inset-0 flex items-center justify-center opacity-0 group-hover:opacity-100 transition-opacity">
+                  <svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="text-gray-400"><line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/></svg>
+                </div>
+
+                <!-- 登録されたアイテムの表示 -->
+                <template v-if="calendarData[cat.id] && calendarData[cat.id][m]">
+                  <div v-for="(item, idx) in calendarData[cat.id][m]" :key="idx" 
+                       class="bg-white border border-gray-200 rounded px-2 py-1 text-xs shadow-sm break-words whitespace-pre-wrap leading-snug">
+                    {{ item }}
+                  </div>
+                </template>
+
+              </div>
+            </td>
+          </tr>
+        </tbody>
+      </table>
+    </div>
+
+    <!-- 編集モーダル -->
+    <div v-if="editingCell" class="fixed inset-0 z-50 flex items-center justify-center bg-black bg-opacity-50 p-4">
+      <div class="bg-white rounded-xl shadow-xl w-full max-w-md overflow-hidden flex flex-col max-h-[90vh]">
+        <div class="px-6 py-4 border-b border-gray-200 flex justify-between items-center bg-gray-50">
+          <h3 class="font-bold text-gray-800 flex items-center gap-2">
+            <!-- 編集アイコン -->
+            <svg xmlns="http://www.w3.org/2000/svg" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="text-blue-600"><path d="M12 20h9"/><path d="M16.5 3.5a2.121 2.121 0 0 1 3 3L7 19l-4 1 1-4L16.5 3.5z"/></svg>
+            {{ getCategoryName(editingCell.catId) }} - {{ editingCell.month }}月
+          </h3>
+          <button @click="editingCell = null" class="text-gray-500 hover:text-gray-700 p-1 rounded-full hover:bg-gray-200 transition-colors">
+            <!-- 閉じるアイコン -->
+            <svg xmlns="http://www.w3.org/2000/svg" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>
+          </button>
+        </div>
+        
+        <div class="p-6 flex-1 overflow-y-auto">
+          <!-- アイテム一覧 -->
+          <div class="mb-6 space-y-2">
+            <p v-if="tempItems.length === 0" class="text-sm text-gray-400 text-center py-4">アイテムがありません</p>
+            <div v-for="(item, idx) in tempItems" :key="idx" class="flex items-start justify-between bg-gray-50 p-2.5 rounded border border-gray-200 group">
+              <span class="text-sm whitespace-pre-wrap flex-1">{{ item }}</span>
+              <button @click="handleRemoveItem(idx)" class="text-gray-400 hover:text-red-500 p-1 opacity-0 group-hover:opacity-100 transition-opacity" title="削除">
+                <svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>
+              </button>
+            </div>
+          </div>
+
+          <!-- 追加フォーム -->
+          <form @submit.prevent="handleAddItem" class="flex gap-2">
+            <input type="text" v-model="inputValue" placeholder="新しいアイテムを入力..." class="flex-1 border border-gray-300 rounded-lg px-3 py-2 text-sm focus:ring-2 focus:ring-blue-500 focus:border-blue-500 outline-none" />
+            <button type="submit" :disabled="!inputValue.trim()" class="bg-gray-800 hover:bg-gray-900 disabled:bg-gray-400 text-white px-3 py-2 rounded-lg transition-colors">
+              <svg xmlns="http://www.w3.org/2000/svg" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/></svg>
+            </button>
+          </form>
+        </div>
+
+        <div class="px-6 py-4 border-t border-gray-200 bg-gray-50 flex justify-end gap-3">
+          <button @click="editingCell = null" class="px-4 py-2 text-sm font-medium text-gray-700 bg-white border border-gray-300 rounded-lg hover:bg-gray-50 transition-colors">
+            キャンセル
+          </button>
+          <button @click="handleSaveCell" class="px-4 py-2 text-sm font-medium text-white bg-blue-600 rounded-lg hover:bg-blue-700 flex items-center gap-2 transition-colors shadow-sm">
+            <!-- 保存アイコン -->
+            <svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M19 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11l5 5v11a2 2 0 0 1-2 2z"/><polyline points="17 21 17 13 7 13 7 21"/><polyline points="7 3 7 8 15 8"/></svg>
+            保存する
+          </button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    const { createApp, ref } = Vue;
+
+    const categories = [
+      { id: 'holiday', name: '祝日・イベント', bg: 'bg-blue-600', text: 'text-white' },
+      { id: 'anniversary', name: 'おもしろ記念日', bg: 'bg-cyan-500', text: 'text-white' },
+      { id: 'vacation', name: '連休・長期休暇', bg: 'bg-blue-100', text: 'text-blue-800' },
+      { id: 'sale', name: 'セール', bg: 'bg-green-500', text: 'text-white' },
+      { id: 'leisure', name: 'レジャー', bg: 'bg-emerald-500', text: 'text-white' },
+      { id: 'trouble', name: '悩み・対策', bg: 'bg-green-100', text: 'text-green-800' },
+      { id: 'kids', name: '子ども', bg: 'bg-green-100', text: 'text-green-800' },
+      { id: 'adults', name: '大人', bg: 'bg-green-100', text: 'text-green-800' },
+      { id: 'gift', name: 'ギフト', bg: 'bg-green-100', text: 'text-green-800' },
+      { id: 'keyword', name: '注目ワード', bg: 'bg-orange-500', text: 'text-white' },
+      { id: 'zodiac', name: '星座', bg: 'bg-orange-100', text: 'text-orange-800' },
+      { id: 'plant', name: '季節の植物', bg: 'bg-orange-100', text: 'text-orange-800' },
+      { id: 'birthstone', name: '誕生石', bg: 'bg-orange-100', text: 'text-orange-800' },
+      { id: 'promo', name: '販促・企画の開始', bg: 'bg-yellow-500', text: 'text-white' },
+    ];
+
+    const months = [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12];
+    const monthNames = ['Jan.', 'Feb.', 'Mar.', 'Apr.', 'May', 'Jun.', 'Jul.', 'Aug.', 'Sep.', 'Oct.', 'Nov.', 'Dec.'];
+
+    const initialData = {
+      holiday: {
+        1: ['1/1 元日', '1/12 成人の日'],
+        2: ['2/3 節分', '2/11 建国記念の日', '2/14 バレンタイン', '2/23 天皇誕生日'],
+        3: ['3/3 ひな祭り', '3/14 ホワイトデー', '3/20 春分の日'],
+        4: ['4/29 昭和の日'],
+        5: ['5/3 憲法記念日', '5/4 みどりの日', '5/5 こどもの日', '5/10 母の日'],
+        7: ['7/7 七夕', '7/20 海の日'],
+        8: ['8/11 山の日'],
+        9: ['9/21 敬老の日', '9/23 秋分の日'],
+        10: ['10/12 スポーツの日', '10/31 ハロウィン'],
+        11: ['11/3 文化の日', '11/15 七五三', '11/23 勤労感謝の日'],
+        12: ['12/25 クリスマス']
+      },
+      vacation: {
+        1: ['冬休み (12月末〜1月初旬)'],
+        3: ['春休み (3月末〜4月初旬)'],
+        4: ['ゴールデンウィーク'],
+        5: ['ゴールデンウィーク'],
+        7: ['夏休み (7月末〜8月末)'],
+        8: ['夏休み', 'お盆休み'],
+        9: ['シルバーウィーク'],
+        12: ['冬休み (12月末〜1月初旬)']
+      },
+      sale: {
+        1: ['新春初売り', '福袋'],
+        6: ['夏物セール'],
+        7: ['夏物セール'],
+        11: ['ブラックフライデー', '冬物セール'],
+        12: ['冬物セール']
+      },
+      leisure: {
+        1: ['ウィンタースポーツ', 'イルミネーション'],
+        3: ['お花見', 'ピクニック'],
+        4: ['お花見', 'ピクニック'],
+        5: ['トレッキング', '動物園'],
+        7: ['海・プール・登山', '夏祭り・花火大会'],
+        8: ['海・プール・登山', '夏祭り・花火大会'],
+        9: ['キャンプ・紅葉狩り'],
+        10: ['キャンプ・紅葉狩り'],
+        12: ['ウィンタースポーツ', 'イルミネーション']
+      },
+      gift: {
+        2: ['バレンタインデー'],
+        3: ['ホワイトデー', '引っ越し祝い'],
+        5: ['母の日'],
+        6: ['父の日'],
+        7: ['お中元'],
+        8: ['帰省の手土産'],
+        9: ['敬老の日'],
+        12: ['お歳暮', 'クリスマスプレゼント']
+      },
+      promo: {
+        1: ['【仕込】バレンタイン'],
+        2: ['【プロモ】バレンタイン', '【仕込】ホワイトデー'],
+        3: ['【プロモ】ホワイトデー', '【仕込】母の日'],
+        4: ['【プロモ】母の日'],
+        5: ['【プロモ】父の日'],
+        6: ['【仕込】夏ボーナス', '【仕込】お中元'],
+        10: ['【仕込】冬ボーナス', '【仕込】クリスマス'],
+        11: ['【プロモ】ブラックフライデー'],
+        12: ['【プロモ】クリスマス', '【プロモ】年末商戦']
+      }
+    };
+
+    createApp({
+      setup() {
+        const year = ref(2026);
+        const title = ref("年間販促カレンダー");
+        const calendarData = ref(JSON.parse(JSON.stringify(initialData)));
+        
+        const editingCell = ref(null);
+        const tempItems = ref([]);
+        const inputValue = ref('');
+        const fileInput = ref(null);
+
+        const getCategoryName = (id) => categories.find(c => c.id === id)?.name;
+
+        const handleCellClick = (catId, month) => {
+          const items = calendarData.value[catId]?.[month] || [];
+          tempItems.value = [...items];
+          editingCell.value = { catId, month };
+        };
+
+        const handleAddItem = () => {
+          if (inputValue.value.trim() === '') return;
+          tempItems.value.push(inputValue.value.trim());
+          inputValue.value = '';
+        };
+
+        const handleRemoveItem = (index) => {
+          tempItems.value.splice(index, 1);
+        };
+
+        const handleSaveCell = () => {
+          if (!editingCell.value) return;
+          const { catId, month } = editingCell.value;
+          
+          if (!calendarData.value[catId]) {
+            calendarData.value[catId] = {};
+          }
+          calendarData.value[catId][month] = [...tempItems.value];
+          
+          editingCell.value = null;
+        };
+
+        const handleExport = () => {
+          const exportObj = {
+            year: year.value,
+            title: title.value,
+            data: calendarData.value
+          };
+          const dataStr = "data:text/json;charset=utf-8," + encodeURIComponent(JSON.stringify(exportObj, null, 2));
+          const downloadAnchorNode = document.createElement('a');
+          downloadAnchorNode.setAttribute("href", dataStr);
+          downloadAnchorNode.setAttribute("download", `promotion_calendar_${year.value}.json`);
+          document.body.appendChild(downloadAnchorNode);
+          downloadAnchorNode.click();
+          downloadAnchorNode.remove();
+        };
+
+        const triggerImport = () => {
+          fileInput.value.click();
+        };
+
+        const handleImport = (e) => {
+          const file = e.target.files[0];
+          if (!file) return;
+          
+          const reader = new FileReader();
+          reader.onload = (event) => {
+            try {
+              const imported = JSON.parse(event.target.result);
+              if (imported.data) {
+                calendarData.value = imported.data;
+                if (imported.year) year.value = imported.year;
+                if (imported.title) title.value = imported.title;
+              } else {
+                alert('不正なファイル形式です。');
+              }
+            } catch (err) {
+              alert('ファイルの読み込みに失敗しました。');
+            }
+          };
+          reader.readAsText(file);
+          e.target.value = ''; // ファイル選択をリセット
+        };
+
+        return {
+          categories, months, monthNames,
+          year, title, calendarData,
+          editingCell, tempItems, inputValue, fileInput,
+          getCategoryName, handleCellClick, handleAddItem, handleRemoveItem, handleSaveCell, handleExport, handleImport, triggerImport
+        };
+      }
+    }).mount('#app');
+  </script>
+</body>
+</html>
